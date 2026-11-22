@@ -7,6 +7,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from app.agent.sessions import purge_expired
+from app.embeddings.warmup import warmup_embeddings
 from app.routers.auth import router as auth_router
 from app.routers.agent import router as agent_router
 from app.routers.demo import router as demo_router
@@ -22,6 +23,8 @@ async def session_cleanup_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await asyncio.to_thread(warmup_embeddings)
+
     cleanup_task = asyncio.create_task(session_cleanup_loop())
 
     try:
