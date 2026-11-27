@@ -25,6 +25,8 @@ dependencies = [
     "python-multipart>=0.0.33",
     "slowapi>=0.1.10",
     "sqlalchemy>=2.1.6",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
     "uvicorn[standard]>=0.54.0",
 ]
 
@@ -37,3 +39,12 @@ dev = [
 [tool.pytest.ini_options]
 markers = ["integration: needs the seeded database and the ingested Chroma index"]
 addopts = "-m 'not integration'"
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
