@@ -16,10 +16,10 @@ export default function UserSelector({
   )
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:flex sm:w-auto">
       <label
         htmlFor="user-selector"
-        className="text-sm font-medium text-slate-300"
+        className="shrink-0 text-sm font-medium text-slate-300"
       >
         Add demo user
       </label>
@@ -35,7 +35,7 @@ export default function UserSelector({
             onAddUser(userId)
           }
         }}
-        className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-blue-500 disabled:opacity-50"
+        className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-blue-500 disabled:opacity-50"
       >
         <option value="" disabled>
           {selectedUsers.length >= 4
@@ -50,7 +50,7 @@ export default function UserSelector({
         ))}
       </select>
 
-      <span className="text-xs text-slate-500">
+      <span className="col-span-2 whitespace-nowrap text-xs text-slate-500 sm:col-span-1">
         {selectedUsers.length}/4 selected
       </span>
     </div>

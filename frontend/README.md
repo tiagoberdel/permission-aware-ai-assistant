@@ -1,4 +1,3 @@
-
 # Andino Secure AI — Frontend
 
 React + TypeScript frontend for Andino Secure AI, a permission-aware enterprise AI assistant.
@@ -9,12 +8,15 @@ React + TypeScript frontend for Andino Secure AI, a permission-aware enterprise 
 - TypeScript
 - Vite
 - Tailwind CSS
+- Nginx
 
 ## Requirements
 
 - Node.js 24+
 - npm
-- Andino backend running on port 8000
+- An Andino backend instance:
+  - `http://localhost:8000` when using the Vite development server.
+  - The backend service when running with Docker Compose.
 
 ## Setup
 
@@ -34,7 +36,15 @@ The frontend runs at `http://localhost:5173`.
 
 ## Backend Integration
 
-Vite proxies requests from `/api` to `http://localhost:8000`.
+The frontend uses `/api` as its API base URL.
+
+The API routing depends on how the frontend is running:
+
+- **Vite development server:** Vite proxies `/api` requests to `http://localhost:8000`.
+- **Docker Compose:** Nginx proxies `/api/` requests to the backend service at `http://backend:8000`, using `nginx.local.conf`.
+- **Azure deployment:** Nginx proxies `/api/` requests to the backend's internal Azure Container Apps address, using `nginx.conf`.
+
+The Docker Compose configuration mounts `nginx.local.conf` over the default Nginx configuration inside the local frontend container. This keeps local Docker networking separate from the production configuration.
 
 The frontend communicates with two endpoints:
 
