@@ -1,5 +1,3 @@
-
-
 # Andino Secure AI — Permission-Aware AI Assistant
 
 [![Live demo](https://img.shields.io/badge/Live%20demo-andino.bernaola.dev-0A7B83?style=flat)](https://andino.bernaola.dev)
@@ -251,7 +249,7 @@ It makes about 80 agent calls and needs `GROQ_API_KEY`. Per-case results, includ
 
 ## Quickstart
 
-These steps assume Python 3.14 or newer, [`uv`](https://docs.astral.sh/uv/), and Docker are installed.
+These steps assume Python 3.14 or newer, [uv](https://docs.astral.sh/uv/), and Docker are installed.
 
 ### 1. Clone the repository and install dependencies
 
@@ -322,6 +320,83 @@ uv run python -m app.evaluation.e2e_runner --pause 1
 The default Pytest configuration excludes tests marked `integration`. The integration tests require the seeded database and the ingested Chroma index. The end-to-end evaluation also requires `GROQ_API_KEY` and makes about 80 agent calls.
 
 The repository also contains the frontend application. See [`frontend/README.md`](frontend/README.md) for frontend-specific development instructions and its Node.js 24+ requirement.
+
+### Alternative: Run the full stack with Docker Compose
+
+The full application can also run locally with Docker Compose, including PostgreSQL, the FastAPI backend, and the React frontend.
+
+Make sure Docker Desktop is running and the root `.env` file is configured as described above.
+
+Start the stack:
+
+```bash
+docker compose up -d --build
+```
+
+On startup, the backend entrypoint automatically:
+
+1. Applies database migrations with `alembic upgrade head`.
+2. Seeds the database with `python -m app.seed`.
+3. Starts the FastAPI application on port `8000`.
+
+The backend starts after PostgreSQL becomes healthy. The frontend starts after the backend health check succeeds.
+
+Open the application at:
+
+```text
+http://localhost
+```
+
+#### Initialize the document index
+
+The Chroma database is stored in the named Docker volume `chroma_data`, mounted at `/app/andino_db`.
+
+A newly created volume is empty. Starting the stack does not automatically ingest the document dataset. Initialize the index separately:
+
+```bash
+docker compose exec backend python -m app.ingestion.cli
+```
+
+This command runs the ingestion pipeline inside the backend container and writes the index to the persistent `chroma_data` volume. It clears and rebuilds the Chroma collection, so do not run it if you intend to preserve an existing index.
+
+The Hugging Face model cache is persisted in the `hf_cache` volume.
+
+#### Inspecting and stopping the stack
+
+Check service status:
+
+```bash
+docker compose ps
+```
+
+Inspect backend and frontend logs:
+
+```bash
+docker compose logs backend --tail 50
+docker compose logs frontend --tail 50
+```
+
+Stop the services:
+
+```bash
+docker compose down
+```
+
+Named volumes are preserved when using `docker compose down`. To remove the database, Chroma index, and model cache as well, use:
+
+```bash
+docker compose down -v
+```
+
+**Warning:** `docker compose down -v` permanently deletes the data stored in those volumes.
+
+#### Local and production Nginx configuration
+
+Docker Compose mounts `frontend/nginx.local.conf` into the frontend container. This configuration proxies `/api/` requests to `http://backend:8000/`, using Docker Compose service-name DNS.
+
+The production image uses `frontend/nginx.conf` instead. It targets the backend's internal Azure Container Apps hostname.
+
+The local Nginx override is only mounted by Docker Compose and is not used in the Azure deployment.
 
 ## Known Limitations
 
