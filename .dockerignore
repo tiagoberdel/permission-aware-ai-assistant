@@ -21,4 +21,5 @@ frontend/dist/
 
 # Tests and local artifacts
 tests/
-data/e2e_results.json
+app/evaluation/
+data/e2e_*.json

@@ -1,0 +1,60 @@
+roles:
+  employee:
+    description: "General employee access"
+  sales:
+    description: "Sales department access"
+  finance:
+    description: "Finance department access"
+  hr:
+    description: "Human Resources department access"
+
+demo_users:
+  - demo_id: "sofia"
+    email: "sofia@andino.com"
+    first_name: "Sofía"
+    last_name: "Gómez"
+    job_title: "Sales Representative"
+    is_visitor: false
+    roles: ["employee", "sales"]
+  - demo_id: "ramon"
+    email: "ramon@andino.com"
+    first_name: "Ramón"
+    last_name: "Rodríguez"
+    job_title: "Chief Executive Officer"
+    is_visitor: false
+    roles: ["employee", "sales", "finance", "hr"]
+  - demo_id: "martin"
+    email: "martin@andino.com"
+    first_name: "Martín"
+    last_name: "Pérez"
+    job_title: "Finance Analyst"
+    is_visitor: false
+    roles: ["employee", "finance"]
+  - demo_id: "laura"
+    email: "laura@andino.com"
+    first_name: "Laura"
+    last_name: "Fernández"
+    job_title: "HR Manager"
+    is_visitor: false
+    roles: ["employee", "hr"]
+  - demo_id: "diego"
+    email: "diego@andino.com"
+    first_name: "Diego"
+    last_name: "Martínez"
+    job_title: "Sales Manager"
+    is_visitor: false
+    roles: ["employee", "sales"]
+  - demo_id: "valentina"
+    email: "valentina@andino.com"
+    first_name: "Valentina"
+    last_name: "Silva"
+    job_title: "Finance Manager"
+    is_visitor: false
+    roles: ["employee", "finance"]
+  - demo_id: "visitor"
+    email: "visitor@andino.com"
+    first_name: "Visitor"
+    last_name: "Andino"
+    job_title: "External Visitor"
+    is_visitor: true
+    roles: []

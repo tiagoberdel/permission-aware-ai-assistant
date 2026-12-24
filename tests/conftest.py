@@ -12,6 +12,8 @@ def test_engine():
     test_url = make_url(settings.DATABASE_URL).set(
         database="andino_test"
     )
+    if test_url.host == "localhost":
+        test_url = test_url.set(host="127.0.0.1")
 
     if test_url.database != "andino_test":
         raise RuntimeError("La base de testing no es andino_test")
@@ -25,6 +27,7 @@ def test_engine():
 
     Base.metadata.drop_all(engine)
     engine.dispose()
+
 
 @pytest.fixture
 def db_session(test_engine):

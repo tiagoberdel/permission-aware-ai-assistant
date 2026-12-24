@@ -2,11 +2,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.seed import DEMO_USERS
+from app.policies import load_policies
 
 DEMO_USERS_BY_ID = {
-    user["demo_id"]: user
-    for user in DEMO_USERS
+    user.demo_id: user.model_dump()
+    for user in load_policies().demo_users
 }
 
 
