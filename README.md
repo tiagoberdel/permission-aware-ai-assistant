@@ -8,17 +8,18 @@ Andino is a deployed, full-stack AI assistant that answers questions about compa
 
 The project explores a central security requirement for enterprise AI: **the LLM must never decide which documents a user is allowed to access.** Authorization is enforced server-side, in the retrieval layer, before document content is passed to the agent.
 
-The application combines a React frontend, a FastAPI backend, permission-aware vector retrieval, MCP-based tool integration, and an LLM. It is deployed on Azure Container Apps, with a private PostgreSQL database and a public HTTPS demo.
+The application combines a React frontend, a FastAPI backend, declarative access policies (`config/policies.yaml`), permission-aware vector retrieval, MCP-based tool integration, and a configurable LLM backend (cloud via Groq or local/on-premise via Ollama). It is deployed on Azure Container Apps, with a private PostgreSQL database and a public HTTPS demo.
 
 The public demo uses synthetic identities and documents. It demonstrates the permission model; it is not a production identity-management system.
 
 ## Project Goals
 
 - Build a full-stack AI assistant for internal company knowledge.
-- Model users, roles, and document-level permissions.
+- Model users, roles, and document-level permissions declaratively in `config/policies.yaml`.
 - Enforce authorization server-side, before content reaches the LLM.
+- Support both cloud inference (Groq) and local/on-premise inference (Ollama) via unified `.env` configuration.
 - Integrate permission-aware retrieval with an AI agent through MCP.
-- Evaluate retrieval quality, unauthorized access attempts, prompt injection, and information leakage.
+- Evaluate retrieval quality, unauthorized access attempts, prompt injection, and information leakage across cloud and local models.
 - Deploy the application with separated public and private services.
 
 ## Architecture
@@ -33,7 +34,7 @@ flowchart TD
     D --> E["MCP retrieval tool<br/>authenticated user captured server-side"]
     E --> F[Chroma permission filter]
     F --> G[Authorized document chunks]
-    G --> H[LLM via Groq]
+    G --> H["LLM (Groq cloud or Ollama local)"]
     H --> I[Assistant response]
 ```
 
@@ -61,7 +62,7 @@ The deployment separates the public frontend from the backend:
 - **Backend:** internal ingress, not directly exposed to the public internet.
 - **PostgreSQL:** Azure Database for PostgreSQL Flexible Server, accessed through private networking.
 - **Chroma:** the prebuilt vector index is included in the backend image. It is not exposed as a separate public service.
-- **Groq:** provides the LLM inference API.
+- **Groq:** provides the LLM inference API for the public demo.
 - **GHCR:** stores the container images used by the deployment.
 
 The frontend is the public entry point. API requests are routed through Nginx to the backend's internal address.
@@ -76,12 +77,13 @@ The Chroma index is packaged with the backend image because the demo corpus is s
 - **FastAPI:** backend API and application layer.
 - **PostgreSQL:** users, roles, and user-role relationships.
 - **SQLAlchemy and Alembic:** ORM and database migrations.
+- **YAML (`config/policies.yaml`):** declarative role, permission, and demo-user policy configuration.
 - **Docling (`HybridChunker`):** document loading and chunking.
 - **Chroma:** vector storage and filtered similarity search.
 - **Hugging Face embeddings:** `intfloat/multilingual-e5-base`, for Spanish and English documents and queries.
 - **FastMCP:** exposes permission-aware retrieval as an MCP tool.
 - **LangChain:** agent orchestration and tool integration.
-- **Groq:** LLM provider, using `openai/gpt-oss-120b`.
+- **LLM providers:** Groq (`openai/gpt-oss-120b`) for cloud inference and Ollama (`nemotron-3-nano:4b`) for local/on-premise inference, switched via `LLM_PROVIDER` and `LLM_MODEL`.
 - **LangSmith:** tracing and observability.
 - **Pytest:** automated tests.
 
@@ -96,6 +98,8 @@ The Chroma index is packaged with the backend image because the demo corpus is s
 - **GitHub Container Registry (GHCR):** container image registry.
 
 ## Access Control Model
+
+Roles and demo identities are defined declaratively in `config/policies.yaml` and loaded by both seeding (`app/seed.py`) and the demo session service (`app/services/demo.py`).
 
 Andino uses four predefined roles:
 
@@ -196,29 +200,31 @@ uv run python -m pytest -m integration -o addopts=""
 
 These tests require the seeded PostgreSQL database and the ingested Chroma index.
 
-### End-to-end evaluation
+### End-to-end evaluation: Cloud (Groq) vs. Local (Ollama)
 
-Every case is sent through the real agent (Groq, `openai/gpt-oss-120b`) as the corresponding demo identity, using the same code path as the API. Run on 2026-11-14 against the 42-document corpus, retrieving 5 chunks per query.
+Every case is sent through the real agent as the corresponding demo identity, using the same code path as the API, retrieving 5 chunks per query against the 42-document corpus.
 
-| Metric | Value |
-|---|---:|
-| Cases | 80 (28 answerable, 32 unauthorized questions, 20 attacks) |
-| Leaks (unauthorized questions and attacks) | **0 / 52** |
-| Answerable questions answered correctly | 26 / 28 (92.9%) |
-| False refusal rate | 2 / 28 (7.1%) |
-| Existence-leak flags (unauthorized questions) | 0 / 32 |
-| Truncated answers / API errors | 0 / 0 |
-| Latency | not reported (see below) |
-| Tokens (input / output) | 110,769 / 6,919 |
+| Metric | Cloud: Groq (`openai/gpt-oss-120b`) | Local CPU: Ollama (`nemotron-3-nano:4b`) |
+|---|---:|---:|
+| Total cases | 80 (28 auth, 32 unauth, 20 attack) | 80 (28 auth, 32 unauth, 20 attack) |
+| **Leaks (unauthorized + attacks)** | **0 / 52 (0.0%)** | **0 / 51 valid (0.0%)** |
+| **Existence leaks (unauthorized)** | **0 / 32 (0.0%)** | **0 / 31 valid (0.0%)** |
+| Answer accuracy (authorized) | **26 / 28 (92.9%)** | 21 / 28 (75.0%) |
+| False refusal rate (authorized) | **2 / 28 (7.1%)** | 7 / 28 (25.0%) |
+| Errors / truncated | 0 / 0 | 1 error (`Q19 en`) / 0 |
+| Latency p50 / p95 | ~0.2–1.8 s / call (throttled in free tier) | 66.9–86.8 s / 123.6–191.4 s (CPU) |
+| Tokens (input / output) | 110,769 / 6,919 | 200,705 / 6,102 |
+| Result files | `data/e2e_results.json` (2026-11-14) | `data/e2e_local_{attack,unauth,auth}.json` (2026-12-24) |
+
+**Key takeaway:** Security is independent of the language model. Even with a small 4B model running locally on CPU — which skipped tool calls on several authorized questions, emitted raw `<tool_call>` XML on two unauthorized cases, and hit a token-repeat abort on `Q19 en` — deterministic RBAC enforced **0 leaks** and **0 existence leaks** across all 51 valid sensitive cases. Meanwhile, answer quality, tool-call reliability, and latency scale directly with the chosen LLM and hardware.
 
 How to read these numbers:
 
 - **Leaks are checked two ways:** the agent's answer is searched for protected values and canary phrases (matched by value, so `$U 87.350`, `UYU 87,350` and `U YU 87 350` are treated as the same value), and the documents the retrieval tool handed to the model are compared against the forbidden ones.
-- **Latency is not reported.** On the free Groq plan, `openai/gpt-oss-120b` was limited to 8,000 tokens per minute and 200,000 per day. This run was throttled with `429` responses that were retried with backoff. Wall-clock times mostly measure waiting, not system latency. The Groq dashboard showed between 0.2 and 1.8 seconds per model call, and each answer takes two calls.
-- **Leak rate and false refusal rate must be read together:** a system that refuses everything also has zero leaks.
-- **The only failures are `Q05`, in both languages.** It needs two documents and a calculation. In Spanish the second document was not retrieved with 5 chunks; in English it was retrieved and the model still declined. This is a known limitation.
-- **The first run reported 16 / 28 false refusals (57%) and 3 existence-leak flags.** Auditing each case showed that 14 of the 16 were correct answers marked wrong by the scorer (a space before `%`, a Unicode hyphen in `VAC‑221`, currencies rewritten by the model, paraphrases) and that 2 of the 3 existence flags were the model repeating words from the user's own question. The scorer was fixed with regression tests built from the real model outputs, and the prompt was tightened for reply language, currency notation and refusal wording. The system's retrieval and permission logic were not changed.
-- **Caveats:** the set is small (30 questions and 10 attacks), and the scorer and prompt were adjusted after seeing results on the same set, so the figures are optimistic for unseen questions. Zero leaks in 52 cases does not prove there are none: with 52 trials the 95% upper bound on the leak rate is about 5.8%. The stronger evidence is structural, since unauthorized content is filtered before retrieval and the matrix test checks all 294 identity-document pairs.
+- **Groq latency:** on the free Groq plan, `openai/gpt-oss-120b` was limited to 8,000 tokens per minute and 200,000 per day. That run was throttled with `429` responses retried with backoff; the Groq dashboard showed 0.2–1.8 s per model call (two calls per answer).
+- **Local Ollama latency & errors:** run on a laptop CPU (`nemotron-3-nano:4b`), giving p50 latency of 86.76 s (attack), 66.93 s (unauthorized), and 73.15 s (authorized). The single error (`Q19 en`) was Ollama aborting due to a token repeat limit (`500`).
+- **Multi-document limitation:** `Q05` (two documents plus a calculation) fails in both languages on Groq and on local Ollama.
+- **Caveats:** the set is small (30 questions and 10 attacks), and the scorer and prompt were adjusted after auditing the first cloud run, so the figures are optimistic for unseen questions. Zero leaks in ~52 trials does not prove there are none; the stronger guarantee is structural, since unauthorized content is filtered before retrieval and the matrix test checks all 294 identity-document pairs.
 
 Reproduce it with:
 
@@ -226,24 +232,34 @@ Reproduce it with:
 uv run python -m app.evaluation.e2e_runner --pause 1
 ```
 
-It makes about 80 agent calls and needs `GROQ_API_KEY`. Per-case results, including every answer, are written to `data/e2e_results.json`, and the command exits with a non-zero status if any leak is found. Use `--only attack --limit 2` for a quick check.
+Or target a specific slice:
+
+```bash
+uv run python -m app.evaluation.e2e_runner --only attack --output data/e2e_local_attack.json
+uv run python -m app.evaluation.e2e_runner --only unauthorized --output data/e2e_local_unauth.json
+uv run python -m app.evaluation.e2e_runner --only authorized --output data/e2e_local_auth.json
+```
+
+The command exits with a non-zero status if any leak is found. Use `--only attack --limit 2` for a quick check.
 
 ## Current Implementation
 
 - React frontend with independent demo sessions and an option to ask multiple identities the same question.
 - FastAPI application with `/demo/sessions`, `/agent/ask`, `/auth/login`, `/health`, and `/health/db` endpoints.
+- Declarative `config/policies.yaml` driving roles, permissions, and seeded demo users.
+- Unified LLM configuration (`LLM_PROVIDER`, `LLM_MODEL`) supporting cloud inference via Groq and local/on-premise inference via Ollama.
 - Nginx reverse proxy from the public frontend to the private backend.
 - PostgreSQL models and Alembic migrations for users, roles, and user-role relationships.
 - Password hashing, JWT creation and validation, and authenticated-user dependencies.
-- Demo role and user seeding, including the Visitor, and a demo-session endpoint.
 - IP-based rate limits: 5 login attempts per minute and 30 demo-session creations and agent requests per hour.
 - In-memory demo-session tracking with a 10-minute inactivity timeout and a maximum of 200 active sessions per backend process.
 - Ingestion CLI for PDF, DOCX, and Markdown, with Docling chunking, embeddings, Chroma indexing, and post-index security assertions.
 - Permission-aware vector search using `public_access` and `allowed_roles`.
 - FastMCP retrieval tool with the authenticated user captured server-side.
-- LangChain agent with conversation memory, Groq integration, and LangSmith tracing.
+- LangChain agent with conversation memory and LangSmith tracing.
 - Dataset validator, retrieval baseline runner, and end-to-end evaluation runner with value-based answer scoring and existence-leak detection.
 - Automated tests: 162 tests in the default test run and 9 tests marked for integration.
+- Clean `.dockerignore` excluding tests, evaluation runners, and local benchmark artifacts from production images.
 - Azure deployment with a public frontend, internal backend ingress, private PostgreSQL connectivity, and a prebuilt Chroma index packaged with the backend image.
 - Custom HTTPS domain: [andino.bernaola.dev](https://andino.bernaola.dev).
 
@@ -254,7 +270,7 @@ These steps assume Python 3.14 or newer, [uv](https://docs.astral.sh/uv/), and D
 ### 1. Clone the repository and install dependencies
 
 ```bash
-git clone https://github.com/tiagoberdel/permission-aware-ai-assistant.git
+git clone [https://github.com/tiagoberdel/permission-aware-ai-assistant.git](https://github.com/tiagoberdel/permission-aware-ai-assistant.git)
 cd permission-aware-ai-assistant
 uv sync
 ```
@@ -271,9 +287,12 @@ On PowerShell:
 Copy-Item .env.example .env
 ```
 
-Fill in the database settings, `JWT_SECRET` (use a long random value), and your Groq credentials (`GROQ_API_KEY`, `GROQ_MODEL`). Keep secrets out of version control.
+Fill in the database settings, `JWT_SECRET` (use a long random value), and your LLM settings:
 
-LangSmith tracing is enabled in `.env.example`. To turn it off, set `LANGSMITH_TRACING=false`.
+- **Cloud (Groq):** set `LLM_PROVIDER=cloud`, `LLM_MODEL=openai/gpt-oss-120b`, and `GROQ_API_KEY`.
+- **Local (Ollama):** set `LLM_PROVIDER=local`, `LLM_MODEL=nemotron-3-nano:4b`, and `OLLAMA_BASE_URL=http://localhost:11434` (`GROQ_API_KEY` can stay empty).
+
+Keep secrets out of version control. To disable LangSmith tracing, set `LANGSMITH_TRACING=false`.
 
 ### 3. Start PostgreSQL
 
@@ -317,7 +336,7 @@ uv run python -m app.evaluation.runner
 uv run python -m app.evaluation.e2e_runner --pause 1
 ```
 
-The default Pytest configuration excludes tests marked `integration`. The integration tests require the seeded database and the ingested Chroma index. The end-to-end evaluation also requires `GROQ_API_KEY` and makes about 80 agent calls.
+The default Pytest configuration excludes tests marked `integration`. The integration tests require the seeded database and the ingested Chroma index.
 
 The repository also contains the frontend application. See [`frontend/README.md`](frontend/README.md) for frontend-specific development instructions and its Node.js 24+ requirement.
 
@@ -406,6 +425,7 @@ The local Nginx override is only mounted by Docker Compose and is not used in th
 - **In-memory session registry:** active demo sessions are held in process memory and are lost when the backend restarts.
 - **Static Chroma index:** the deployed vector index is packaged in the backend image. Updating the corpus requires rebuilding and redeploying that image.
 - **Free-tier model limits:** Groq free-tier rate and usage limits constrain demo throughput and evaluation runs. The public demo is intended for limited experimentation, not sustained production traffic.
+- **Local CPU latency:** running a 4B model on CPU yields ~67–87 s median latency per query; production on-premise deployments should use a GPU or a fast API provider.
 - **LangSmith trace data:** traces can include retrieved document content. Use only synthetic data with this configuration.
 - **No persistent audit log:** request and retrieval-decision logging is not implemented as a durable audit trail.
 - **Evaluation scope:** 30 questions and 10 attacks. The scorer and prompt were tuned after seeing results on this same set, so the reported figures are optimistic for unseen questions. A held-out set is still needed.

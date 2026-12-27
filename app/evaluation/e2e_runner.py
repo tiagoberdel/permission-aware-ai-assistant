@@ -266,7 +266,8 @@ def main(argv=None):
     report = {
         "meta": {
             "date": date.today().isoformat(),
-            "model": settings.GROQ_MODEL,
+            "provider": settings.LLM_PROVIDER,
+            "model": settings.LLM_MODEL,
             "commit": git_commit(),
             "dirty": dirty,
             "pause_s": args.pause,

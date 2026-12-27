@@ -19,7 +19,7 @@ export interface AgentAnswer {
 }
 
 const API_BASE_URL = '/api'
-const ASK_TIMEOUT_MS = 60_000
+const ASK_TIMEOUT_MS = 300_000
 
 async function getErrorMessage(response: Response): Promise<string> {
   if (response.status === 429) {
