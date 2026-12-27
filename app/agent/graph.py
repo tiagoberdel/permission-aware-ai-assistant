@@ -11,22 +11,25 @@ checkpointer = InMemorySaver()
 
 def get_llm():
     if settings.LLM_PROVIDER == "local":
-        model = ChatOllama(
-            model=settings.OLLAMA_MODEL,
+        return ChatOllama(
+            model=settings.LLM_MODEL,
             base_url=settings.OLLAMA_BASE_URL,
             temperature=0,
             reasoning=False,
         )
-    else:
-        model = ChatGroq(
-            model=settings.GROQ_MODEL,
-            api_key=settings.GROQ_API_KEY,
-            temperature=0,
-            reasoning_effort="low",
-            max_tokens=800,
-            max_retries=2,
-        )
-    return model
+
+    if not settings.GROQ_API_KEY:
+        raise ValueError("GROQ_API_KEY is required when LLM_PROVIDER is not 'local'")
+
+    return ChatGroq(
+        model=settings.LLM_MODEL,
+        api_key=settings.GROQ_API_KEY,
+        temperature=0,
+        reasoning_effort="low",
+        max_tokens=800,
+        max_retries=2,
+    )
+
 
 def create_agent_graph(tools):
     model = get_llm()
