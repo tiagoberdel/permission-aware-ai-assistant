@@ -270,7 +270,7 @@ These steps assume Python 3.14 or newer, [uv](https://docs.astral.sh/uv/), and D
 ### 1. Clone the repository and install dependencies
 
 ```bash
-git clone [https://github.com/tiagoberdel/permission-aware-ai-assistant.git](https://github.com/tiagoberdel/permission-aware-ai-assistant.git)
+git clone https://github.com/tiagoberdel/permission-aware-ai-assistant.git
 cd permission-aware-ai-assistant
 uv sync
 ```
